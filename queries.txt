@@ -1,0 +1,32 @@
+Graph Database Queries
+
+Query #1
+
+MATCH (:PurchaseOrder)-[r:CONTAINS]->(p:Product)
+RETURN p.PRODNAME AS Product, p.PRODTYPE AS Type, SUM(r.LINE_TOTAL) AS TotalSales
+ORDER BY TotalSales DESC
+LIMIT 5;
+
+Query #2
+MATCH (st:Store)<-[:PLACED_AT]-(po:PurchaseOrder)-[r:CONTAINS]->(p:Product)
+WITH st.STOREID AS StoreID, st.STORENAME AS StoreName, SUM(r.LINE_TOTAL) AS TotalSales
+RETURN StoreID, StoreName, TotalSales
+ORDER BY TotalSales DESC;
+
+Query #3
+
+MATCH (c:Customer)-[:PLACES]->(po:PurchaseOrder)-[r:CONTAINS]->(p:Product)
+WITH c, SUM(r.LINE_TOTAL) AS TotalSpent
+RETURN c.CUSTNR AS CustomerID, c.CUSTNAME AS CustomerName, c.LOYALTY_POINTS AS Points, TotalSpent
+ORDER BY Points DESC, TotalSpent DESC
+LIMIT 5;
+
+Query #4
+
+MATCH (i:Invoice)
+OPTIONAL MATCH (i)-[:PAID_BY]->(p:Payment)
+WITH i, SUM(p.AMOUNT) AS PaidAmount
+WHERE PaidAmount IS NULL OR PaidAmount < i.AMOUNT
+RETURN i.INVOICENR AS InvoiceID, i.AMOUNT AS InvoiceAmount, 
+       COALESCE(PaidAmount, 0) AS PaidAmount,
+       i.AMOUNT - COALESCE(PaidAmount, 0) AS OutstandingAmount;

@@ -1,0 +1,160 @@
+// ---------- Clean up ----------
+/*
+MATCH (n) DETACH DELETE n;
+DROP CONSTRAINT Supplier_supnr IF EXISTS;
+DROP CONSTRAINT Product_prodnr IF EXISTS;
+DROP CONSTRAINT Store_storeid IF EXISTS;
+DROP CONSTRAINT Employee_empid IF EXISTS;
+DROP CONSTRAINT Customer_custnr IF EXISTS;
+DROP CONSTRAINT PurchaseOrder_ponr IF EXISTS;
+DROP CONSTRAINT Invoice_invoicenr IF EXISTS;
+DROP CONSTRAINT Payment_paynr IF EXISTS;
+*/
+
+// ---------- Constraints ----------
+CREATE CONSTRAINT Supplier_supnr IF NOT EXISTS FOR (s:Supplier) REQUIRE s.SUPNR IS UNIQUE;
+CREATE CONSTRAINT Product_prodnr IF NOT EXISTS FOR (p:Product) REQUIRE p.PRODNR IS UNIQUE;
+CREATE CONSTRAINT Store_storeid IF NOT EXISTS FOR (s:Store) REQUIRE s.STOREID IS UNIQUE;
+CREATE CONSTRAINT Employee_empid IF NOT EXISTS FOR (e:Employee) REQUIRE e.EMPID IS UNIQUE;
+CREATE CONSTRAINT Customer_custnr IF NOT EXISTS FOR (c:Customer) REQUIRE c.CUSTNR IS UNIQUE;
+CREATE CONSTRAINT PurchaseOrder_ponr IF NOT EXISTS FOR (po:PurchaseOrder) REQUIRE po.PONR IS UNIQUE;
+CREATE CONSTRAINT Invoice_invoicenr IF NOT EXISTS FOR (i:Invoice) REQUIRE i.INVOICENR IS UNIQUE;
+CREATE CONSTRAINT Payment_paynr IF NOT EXISTS FOR (p:Payment) REQUIRE p.PAYNR IS UNIQUE;
+
+// ---------- Load Nodes ----------
+
+// Supplier
+LOAD CSV WITH HEADERS FROM 'file:///Supplier.csv' AS row
+MERGE (s:Supplier {SUPNR: row.SUPNR})
+SET s.SUPNAME = row.SUPNAME,
+    s.SUPADDRESS = row.SUPADDRESS,
+    s.SUPCITY = row.SUPCITY,
+    s.SUPSTATUS = toInteger(row.SUPSTATUS);
+
+// Product
+LOAD CSV WITH HEADERS FROM 'file:///Product.csv' AS row
+MERGE (p:Product {PRODNR: row.PRODNR})
+SET p.PRODNAME = row.PRODNAME,
+    p.PRODTYPE = row.PRODTYPE,
+    p.EXPIRYDATE = row.EXPIRYDATE,
+    p.UNIT_PRICE = toFloat(row.UNIT_PRICE),
+    p.AVAILABLE_QTY = toInteger(row.AVAILABLE_QTY);
+
+// Store
+LOAD CSV WITH HEADERS FROM 'file:///Store.csv' AS row
+MERGE (s:Store {STOREID: toInteger(row.STOREID)})
+SET s.STORENAME = row.STORENAME,
+    s.LOCATION = row.LOCATION,
+    s.STOREMANAGER = row.STOREMANAGER;
+
+// Employee
+LOAD CSV WITH HEADERS FROM 'file:///Employee.csv' AS row
+MERGE (e:Employee {EMPID: row.EMPID})
+SET e.FIRST_NAME = row.FIRST_NAME,
+    e.FAMILY_NAME = row.FAMILY_NAME,
+    e.ROLE = row.ROLE,
+    e.HIREDATE = row.HIREDATE,
+    e.SALARY = toFloat(row.SALARY);
+
+// Customer
+LOAD CSV WITH HEADERS FROM 'file:///Customer.csv' AS row
+MERGE (c:Customer {CUSTNR: toInteger(row.CUSTNR)})
+SET c.CUSTNAME = row.CUSTNAME,
+    c.EMAIL = row.EMAIL,
+    c.PHONE = row.PHONE,
+    c.SUBURB = row.SUBURB,
+    c.CUSTOMER_TYPE = row.CUSTOMER_TYPE,
+    c.MEMBER_ID = row.MEMBER_ID,
+    c.LOYALTY_POINTS = CASE WHEN row.LOYALTY_POINTS IS NULL OR row.LOYALTY_POINTS = '' THEN NULL ELSE toInteger(row.LOYALTY_POINTS) END;
+
+// Purchase Order
+LOAD CSV WITH HEADERS FROM 'file:///Purchase_Order.csv' AS row
+MERGE (po:PurchaseOrder {PONR: toInteger(row.PONR)})
+SET po.PODATE = row.PODATE,
+    po.TOTAL_AMOUNT = toFloat(row.TOTAL_AMOUNT),
+    po.PAYMENT_STATUS = row.PAYMENT_STATUS;
+
+// Invoice
+LOAD CSV WITH HEADERS FROM 'file:///Invoice.csv' AS row
+MERGE (i:Invoice {INVOICENR: toInteger(row.INVOICENR)})
+SET i.ISSUE_DATE = row.ISSUE_DATE,
+    i.AMOUNT = toFloat(row.AMOUNT);
+
+// Payment
+LOAD CSV WITH HEADERS FROM 'file:///Payment.csv' AS row
+MERGE (p:Payment {PAYNR: toInteger(row.PAYNR)})
+SET p.PAYMENT_DATE = row.PAYMENT_DATE,
+    p.AMOUNT = toFloat(row.AMOUNT),
+    p.METHOD = row.METHOD;
+
+// ---------- Load Relationships ----------
+
+// Supplier -> Product
+LOAD CSV WITH HEADERS FROM 'file:///Product.csv' AS row
+MATCH (s:Supplier {SUPNR: row.SUPNR})
+MATCH (p:Product {PRODNR: row.PRODNR})
+MERGE (s)-[:SUPPLIES]->(p);
+
+// Store -> Employee
+LOAD CSV WITH HEADERS FROM 'file:///Employee.csv' AS row
+MATCH (st:Store {STOREID: toInteger(row.STOREID)})
+MATCH (e:Employee {EMPID: row.EMPID})
+MERGE (st)-[:EMPLOYS]->(e);
+
+// Store -> Product
+LOAD CSV WITH HEADERS FROM 'file:///StoreProduct.csv' AS row
+MATCH (st:Store {STOREID: toInteger(row.STOREID)})
+MATCH (p:Product {PRODNR: row.PRODNR})
+MERGE (st)-[r:SELLS]->(p)
+SET r.SHELFLOCATION = row.SHELFLOCATION,
+    r.STORE_PRICE = toFloat(row.STORE_PRICE);
+
+// Customer -> PurchaseOrder
+LOAD CSV WITH HEADERS FROM 'file:///Purchase_Order.csv' AS row
+MATCH (c:Customer {CUSTNR: toInteger(row.CUSTNR)})
+MATCH (po:PurchaseOrder {PONR: toInteger(row.PONR)})
+MERGE (c)-[:PLACES]->(po);
+
+// PurchaseOrder -> Store
+LOAD CSV WITH HEADERS FROM 'file:///Purchase_Order.csv' AS row
+MATCH (st:Store {STOREID: toInteger(row.STOREID)})
+MATCH (po:PurchaseOrder {PONR: toInteger(row.PONR)})
+MERGE (po)-[:PLACED_AT]->(st);
+
+// PurchaseOrder -> Product
+LOAD CSV WITH HEADERS FROM 'file:///PO_Line.csv' AS row
+MATCH (po:PurchaseOrder {PONR: toInteger(row.PONR)})
+MATCH (p:Product {PRODNR: row.PRODNR})
+MERGE (po)-[r:CONTAINS]->(p)
+SET r.QUANTITY = toInteger(row.QUANTITY),
+    r.UNIT_PRICE = toFloat(row.UNIT_PRICE),
+    r.LINE_TOTAL = toFloat(row.LINE_TOTAL);
+
+// PurchaseOrder -> Invoice
+LOAD CSV WITH HEADERS FROM 'file:///Invoice.csv' AS row
+MATCH (po:PurchaseOrder {PONR: toInteger(row.PONR)})
+MATCH (i:Invoice {INVOICENR: toInteger(row.INVOICENR)})
+MERGE (po)-[:GENERATES]->(i);
+
+// Invoice -> Payment
+LOAD CSV WITH HEADERS FROM 'file:///Payment.csv' AS row
+MATCH (i:Invoice {INVOICENR: toInteger(row.INVOICENR)})
+MATCH (p:Payment {PAYNR: toInteger(row.PAYNR)})
+MERGE (i)-[:PAID_BY]->(p);
+
+// ---------- Verification Queries ----------
+
+// Check node counts
+MATCH (n) 
+RETURN labels(n)[0] AS NodeType, count(*) AS Count 
+ORDER BY NodeType;
+
+// Check relationship counts
+MATCH ()-[r]->() 
+RETURN type(r) AS RelationType, count(*) AS Count 
+ORDER BY RelationType;
+
+// Check for orphaned nodes
+MATCH (n) 
+WHERE NOT (n)--() 
+RETURN count(n) AS OrphanedNodes;
